@@ -62,6 +62,11 @@ inline bool deviceSupportsSideButtonChord(const HalGPIO& gpio) {
 #if FREEINK_DEVICE_EEGO_A4
   // EEGO reserves Up + Down for a hardware reset.
   return false;
+#elif FREEINK_DEVICE_PAPERMONO
+  // Paper Mono's DigitalTwoButton input maps holding Up + Down directly to
+  // synthesized Long Power (longPwrBtn), never simultaneous BTN_UP + BTN_DOWN.
+  (void)gpio;
+  return false;
 #elif CROSSINK_APP_DEVICE_X4CLASSIC || defined(SIMULATOR_DEVICE_X4_CLASSIC)
   return true;
 #else

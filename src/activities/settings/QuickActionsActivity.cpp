@@ -24,6 +24,9 @@ constexpr StrId triggerLabels[] = {StrId::STR_NONE_OPT,
                                    StrId::STR_SIDE_BUTTON_CHORD};
 
 std::string triggerLabel(const QuickActions::Trigger trigger) {
+#if FREEINK_DEVICE_PAPERMONO
+  if (trigger == QuickActions::Trigger::LongPower) return I18N.get(StrId::STR_SIDE_BUTTON_CHORD);
+#endif
   const auto raw = static_cast<uint8_t>(trigger);
   if (raw < std::size(triggerLabels)) return I18N.get(triggerLabels[raw]);
   if (trigger == QuickActions::Trigger::FrontLeftLong || trigger == QuickActions::Trigger::FrontRightLong)
@@ -32,13 +35,25 @@ std::string triggerLabel(const QuickActions::Trigger trigger) {
            tr(STR_LONG_PRESS_ACTION);
   const bool up = trigger == QuickActions::Trigger::SideUpShort || trigger == QuickActions::Trigger::SideUpLong;
   const bool longPress = trigger == QuickActions::Trigger::SideUpLong || trigger == QuickActions::Trigger::SideDownLong;
+#if FREEINK_DEVICE_PAPERMONO
+  return std::string(up ? tr(STR_DIR_UP) : tr(STR_DIR_DOWN)) + " " +
+         (longPress ? tr(STR_LONG_PRESS_ACTION) : tr(STR_SHORT_PWR_BTN));
+#else
   return std::string(up ? tr(STR_DIR_LEFT) : tr(STR_DIR_RIGHT)) + "/" + (up ? tr(STR_DIR_UP) : tr(STR_DIR_DOWN)) + " " +
          (longPress ? tr(STR_LONG_PRESS_ACTION) : tr(STR_SHORT_PWR_BTN));
+#endif
 }
 
 std::vector<QuickActions::Trigger> availableTriggers() {
+#if FREEINK_DEVICE_PAPERMONO
+  // M5PM1 power button cannot be held simultaneously with Up, and holding
+  // Up + Down is exposed as LongPower ("Up + Down Combo").
+  std::vector<QuickActions::Trigger> triggers = {QuickActions::Trigger::None, QuickActions::Trigger::ShortPower,
+                                                 QuickActions::Trigger::LongPower};
+#else
   std::vector<QuickActions::Trigger> triggers = {QuickActions::Trigger::None, QuickActions::Trigger::ShortPower,
                                                  QuickActions::Trigger::LongPower, QuickActions::Trigger::PowerUp};
+#endif
 #if CROSSINK_APP_CAP_TOUCH || CROSSINK_APP_DEVICE_X4CLASSIC || defined(SIMULATOR_DEVICE_X4_CLASSIC)
   if (deviceSupportsSideButtonChord(gpio)) {
     triggers.push_back(QuickActions::Trigger::UpDown);

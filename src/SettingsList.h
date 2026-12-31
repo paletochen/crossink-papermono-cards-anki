@@ -1041,13 +1041,22 @@ inline std::vector<SettingInfo> buildControlsPowerSettingsList(const std::vector
   settings.reserve(4);
   addSettingByKey(settings, allSettings, "shortPwrBtn");
   addSettingByKey(settings, allSettings, "longPwrBtn");
+#if FREEINK_DEVICE_PAPERMONO
+  // On Paper Mono, the M5PM1 power button only reports single clicks; holding
+  // both side buttons synthesizes long Power, and Power + Up cannot be held.
+  if (!settings.empty() && settingKeyIs(settings.back(), "longPwrBtn")) {
+    settings.back().nameId = StrId::STR_SIDE_BUTTON_CHORD;
+  }
+#endif
   if (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES ||
       SETTINGS.longPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES ||
       SETTINGS.longPressMenuAction == CrossPointSettings::LONG_PRESS_MENU_ACTION::LONG_MENU_FOOTNOTES ||
       SETTINGS.longPressBackAction == CrossPointSettings::LONG_PRESS_MENU_ACTION::LONG_MENU_FOOTNOTES) {
     addSettingByName(settings, allSettings, StrId::STR_PWR_BTN_FOOTNOTE_BACK);
   }
+#if !FREEINK_DEVICE_PAPERMONO
   addSettingByName(settings, allSettings, StrId::STR_POWER_BUTTON_CHORD);
+#endif
   return settings;
 }
 
@@ -1073,10 +1082,18 @@ inline std::vector<SettingInfo> buildControlsSideButtonSettingsList(const std::v
   if (hasChord) {
     addSettingByName(settings, allSettings, StrId::STR_SIDE_BUTTON_CHORD);
   }
+#if FREEINK_DEVICE_PAPERMONO
+  settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_UP));
+#else
   settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_LEFT));
+#endif
   addSettingByKey(settings, allSettings, "sideButtonUpShort");
   addSettingByKey(settings, allSettings, "sideButtonUpLong");
+#if FREEINK_DEVICE_PAPERMONO
+  settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_DOWN));
+#else
   settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_RIGHT));
+#endif
   addSettingByKey(settings, allSettings, "sideButtonDownShort");
   addSettingByKey(settings, allSettings, "sideButtonDownLong");
   return settings;

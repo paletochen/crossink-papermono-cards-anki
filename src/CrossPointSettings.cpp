@@ -1012,6 +1012,26 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
     quickActionsTrigger = static_cast<uint8_t>(QuickActions::Trigger::None);
     needsResave = true;
   }
+#if FREEINK_DEVICE_PAPERMONO
+  // Migrate earlier Paper Mono settings files where Quick Actions was bound to
+  // the hidden LongMenu trigger and sideButton*Long retained chapter-skip defaults.
+  if (powerChordAction != CHORD_DISABLED) {
+    powerChordAction = CHORD_DISABLED;
+    needsResave = true;
+  }
+  if (sideButtonChordAction != CHORD_DISABLED) {
+    sideButtonChordAction = CHORD_DISABLED;
+    needsResave = true;
+  }
+  if (quickActionsTrigger == static_cast<uint8_t>(QuickActions::Trigger::LongMenu) ||
+      longPressMenuAction == LONG_MENU_QUICK_ACTIONS) {
+    longPressMenuAction = LONG_MENU_OFF;
+    if (sideButtonUpLong == SIDE_PREVIOUS_CHAPTER) sideButtonUpLong = BACK_HOME;
+    if (sideButtonDownLong == SIDE_NEXT_CHAPTER || sideButtonDownLong == IGNORE) sideButtonDownLong = QUICK_ACTIONS;
+    quickActionsTrigger = static_cast<uint8_t>(QuickActions::Trigger::SideDownLong);
+    needsResave = true;
+  }
+#endif
   if (storedFontFamily >= BUILTIN_FONT_COUNT) needsResave = true;
   if (doc["lineHeightPercent"].isNull() && !doc["lineSpacing"].isNull()) {
     const uint8_t legacySpacing =

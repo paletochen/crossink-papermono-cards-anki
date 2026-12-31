@@ -590,13 +590,17 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
 #if FREEINK_DEVICE_PAPERMONO
   // Paper Mono's PM1 power button reports a single click: sleep on/off.
   uint8_t shortPwrBtn = SLEEP;
+  // Long power button action behaviour (triggered by holding both side buttons on Paper Mono)
+  uint8_t longPwrBtn = READING_STATS;
+  // Paper Mono's PM1 power button cannot be held simultaneously with Up.
+  uint8_t powerChordAction = CHORD_DISABLED;
 #else
   uint8_t shortPwrBtn = IGNORE;
-#endif
-  // Long power button action behaviour (on Paper Mono, holding both side buttons synthesizes long Power)
+  // Long power button action behaviour
   uint8_t longPwrBtn = READING_STATS;
   // Power + Up shortcut action. Defaults to Footnotes shortcut.
   uint8_t powerChordAction = CHORD_FOOTNOTES;
+#endif
   // Up + Down shortcut action. On touch hardware, while the reader touchscreen
   // is disabled, this chord instead opens Settings as the recovery route.
   uint8_t sideButtonChordAction = CHORD_DISABLED;
@@ -620,9 +624,15 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Legacy shared side-button long action, retained for migration only.
   uint8_t sideButtonLongPress = SIDE_LONG_CHAPTER_SKIP;
   uint8_t sideButtonUpShort = PREVIOUS_PAGE;
+#if FREEINK_DEVICE_PAPERMONO
+  uint8_t sideButtonUpLong = BACK_HOME;
+  uint8_t sideButtonDownShort = PAGE_TURN;
+  uint8_t sideButtonDownLong = QUICK_ACTIONS;
+#else
   uint8_t sideButtonUpLong = SIDE_PREVIOUS_CHAPTER;
   uint8_t sideButtonDownShort = PAGE_TURN;
   uint8_t sideButtonDownLong = SIDE_NEXT_CHAPTER;
+#endif
   // Front button remap (logical -> hardware)
   // Used by MappedInputManager to translate logical buttons into physical front buttons.
   uint8_t frontButtonBack = FRONT_HW_BACK;
@@ -743,17 +753,17 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t imageGrayscale = 1;
 #if FREEINK_DEVICE_PAPERMONO
   // Paper Mono (DigitalTwoButton + capacitive touch):
-  //   Top button click       -> Up / Previous page
-  //   2nd button click       -> Down / Next page
-  //   Top button hold        -> Back (Main Menu in reader)
-  //   2nd button hold        -> Quick Actions popup in reader (Confirm in menus)
-  //   Power click            -> Sleep on/off
-  //   Both side buttons hold -> Reading Stats in reader (long Power)
-  uint8_t longPressMenuAction = LONG_MENU_QUICK_ACTIONS;
+  //   Up button short-press  -> Up / Previous page
+  //   Down button short-press-> Down / Next page
+  //   Up button long-press   -> Back / Home (sideButtonUpLong)
+  //   Down button long-press -> Quick Actions popup in reader (sideButtonDownLong)
+  //   Power button click     -> Sleep on/off (shortPwrBtn)
+  //   Up + Down hold         -> Reading Stats in reader (longPwrBtn)
+  uint8_t longPressMenuAction = LONG_MENU_OFF;
   uint8_t longPressBackAction = LONG_MENU_OFF;
   uint8_t quickActionSlots[5] = {TOGGLE_BOOKMARK, TOGGLE_FONT, READING_STATS, SCREENSHOT, CREATE_CLIPPING};
-  // Default trigger: Long-Press Menu / 2nd button hold (value 4 = QuickActions::Trigger::LongMenu)
-  uint8_t quickActionsTrigger = 4;
+  // Default trigger: Down Long-Press (value 13 = QuickActions::Trigger::SideDownLong)
+  uint8_t quickActionsTrigger = 13;
 #else
   // Long-press Confirm (menu button) quick action in reader (defaults to Look Up Word)
   uint8_t longPressMenuAction = LONG_MENU_LOOKUP_WORD;
