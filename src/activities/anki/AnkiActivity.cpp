@@ -6,6 +6,7 @@
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <I18n.h>
+#include <Logging.h>
 #include <Utf8.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
@@ -1344,12 +1345,16 @@ void AnkiActivity::performNetworkAction() {
   const AnkiSyncClient::Error result =
       networkAction == NetworkAction::PULL ? AnkiSyncClient::pull(detail) : AnkiSyncClient::push(detail);
 
-  // Keep Wi-Fi up briefly if we may offer mDNS search; stop otherwise.
+  // Keep Wi-Fi up briefly if we may offer mDNS search (only meaningful for LAN http:// bridges).
+  const bool isLanHttp = ANKI_STORE.getServerUrl().rfind("http://", 0) == 0;
   const bool offerDiscover =
-      result == AnkiSyncClient::Error::NETWORK_ERROR && !discoverOfferedThisAction;
+      result == AnkiSyncClient::Error::NETWORK_ERROR && isLanHttp && !discoverOfferedThisAction;
   if (!offerDiscover) {
     WiFi.disconnect(false);
     esp_wifi_stop();
+  }
+  if (result != AnkiSyncClient::Error::OK && result != AnkiSyncClient::Error::PARTIAL_RESPONSE) {
+    dumpLogsToSdCard();
   }
 
   if (result == AnkiSyncClient::Error::OK) {

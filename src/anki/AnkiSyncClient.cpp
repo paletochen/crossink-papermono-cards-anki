@@ -1,11 +1,15 @@
 #include "AnkiSyncClient.h"
 
+#include <Arduino.h>
 #include <ArduinoJson.h>
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Network.h>
 #if defined(FREEINK_NET_WOLFSSL)
 #include <SecureHttpClient.h>
 #endif
+#include <WiFi.h>
+#include <WiFiClient.h>
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
 
@@ -28,6 +32,62 @@ constexpr size_t MAX_RESPONSE_BYTES = 8192;
 bool validBaseUrl(const std::string& value) {
   const bool supported = value.rfind("http://", 0) == 0 || value.rfind("https://", 0) == 0;
   return supported && value.find_first_of(" \t\r\n") == std::string::npos;
+}
+
+bool parseHostPort(const std::string& url, std::string& host, uint16_t& port) {
+  const size_t schemeEnd = url.find("://");
+  if (schemeEnd == std::string::npos) return false;
+  const bool isHttps = url.rfind("https://", 0) == 0;
+  const size_t hostStart = schemeEnd + 3;
+  const size_t pathStart = url.find_first_of("/?#", hostStart);
+  std::string authority =
+      pathStart == std::string::npos ? url.substr(hostStart) : url.substr(hostStart, pathStart - hostStart);
+  const size_t at = authority.rfind('@');
+  if (at != std::string::npos) authority.erase(0, at + 1);
+  const size_t colon = authority.rfind(':');
+  if (colon != std::string::npos) {
+    host = authority.substr(0, colon);
+    const long parsedPort = strtol(authority.substr(colon + 1).c_str(), nullptr, 10);
+    if (parsedPort < 1 || parsedPort > 65535) return false;
+    port = static_cast<uint16_t>(parsedPort);
+  } else {
+    host = authority;
+    port = isHttps ? 443 : 80;
+  }
+  return !host.empty();
+}
+
+std::string diagnoseConnectFailure(const std::string& url, const char* espErrName) {
+  std::string host;
+  uint16_t port = 0;
+  const unsigned freeHeap = static_cast<unsigned>(ESP.getFreeHeap());
+  const unsigned maxAlloc = static_cast<unsigned>(ESP.getMaxAllocHeap());
+  if (!parseHostPort(url, host, port)) {
+    return espErrName ? std::string(espErrName) : std::string("Invalid URL");
+  }
+  IPAddress ip;
+  if (Network.hostByName(host.c_str(), ip) != 1) {
+    LOG_ERR("ANKI", "diag: DNS failed for %s (local=%s heap=%u/%u)", host.c_str(), WiFi.localIP().toString().c_str(),
+            freeHeap, maxAlloc);
+    return "DNS failed for " + host;
+  }
+  const std::string ipStr = ip.toString().c_str();
+  WiFiClient probe;
+  probe.setConnectionTimeout(4000);
+  const bool tcpOk = probe.connect(ip, port);
+  if (tcpOk) probe.stop();
+  LOG_ERR("ANKI", "diag: %s -> %s:%u tcp=%s esp=%s local=%s heap=%u/%u", host.c_str(), ipStr.c_str(),
+          static_cast<unsigned>(port), tcpOk ? "ok" : "FAIL", espErrName ? espErrName : "-",
+          WiFi.localIP().toString().c_str(), freeHeap, maxAlloc);
+  char buf[160];
+  if (!tcpOk) {
+    snprintf(buf, sizeof(buf), "TCP blocked/timeout: %s:%u (from %s)", ipStr.c_str(), static_cast<unsigned>(port),
+             WiFi.localIP().toString().c_str());
+  } else {
+    snprintf(buf, sizeof(buf), "TLS failed: %s:%u (%s, heap %uk/%uk)", ipStr.c_str(), static_cast<unsigned>(port),
+             espErrName ? espErrName : "connect", freeHeap / 1024, maxAlloc / 1024);
+  }
+  return std::string(buf);
 }
 
 std::string formatHttpErrorDetail(const int status, const std::string& body) {
@@ -331,7 +391,7 @@ AnkiSyncClient::Error AnkiSyncClient::pull(std::string& detail) {
     output.close();
     Storage.remove(AnkiStore::PULL_TEMP_PATH);
     closeClient(client);
-    detail = esp_err_to_name(result);
+    detail = diagnoseConnectFailure(url, esp_err_to_name(result));
     return Error::NETWORK_ERROR;
   }
 
@@ -460,7 +520,7 @@ AnkiSyncClient::Error AnkiSyncClient::push(std::string& detail) {
   if (result != ESP_OK) {
     body.close();
     closeClient(client);
-    detail = esp_err_to_name(result);
+    detail = diagnoseConnectFailure(url, esp_err_to_name(result));
     return Error::NETWORK_ERROR;
   }
 
