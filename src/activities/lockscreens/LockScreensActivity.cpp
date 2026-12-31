@@ -8,6 +8,7 @@
 
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
+#include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -43,6 +44,10 @@ std::string LockScreensActivity::itemLabel(const int index) const {
 
 void LockScreensActivity::loop() {
 #if CROSSINK_APP_CAP_TOUCH
+  if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, tr(STR_LOCK_SCREENS))) {
+    finish();
+    return;
+  }
   int touchedIndex = -1;
   if (mappedInput.wasItemTouchedDown(touchedIndex) && touchedIndex >= 0 && touchedIndex < ITEM_COUNT) {
     if (selectorIndex != touchedIndex) {
@@ -82,19 +87,21 @@ void LockScreensActivity::render(RenderLock&&) {
   const auto pageHeight = renderer.getScreenHeight();
 
   renderer.clearScreen();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_LOCK_SCREENS));
+  const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+  if (mappedInput.hasTouchHardware()) {
+    TouchHeaderBackButton::draw(renderer, header, tr(STR_LOCK_SCREENS), false);
+  } else {
+    GUI.drawHeader(renderer, header, tr(STR_LOCK_SCREENS));
+  }
 
   for (int i = 0; i < ITEM_COUNT; ++i) {
     labelCache[i] = itemLabel(i);
   }
 
+  const int contentTop = TouchHeaderBackButton::contentTop(renderer, mappedInput) + metrics.verticalSpacing;
   GUI.drawButtonMenu(
-      renderer,
-      Rect{0, metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing, pageWidth,
-           pageHeight -
-               (metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing + metrics.buttonHintsHeight)},
-      ITEM_COUNT, selectorIndex, [this](int index) { return labelCache[index].c_str(); },
-      [](int) { return UIIcon::Image; });
+      renderer, Rect{0, contentTop, pageWidth, pageHeight - (contentTop + metrics.buttonHintsHeight)}, ITEM_COUNT,
+      selectorIndex, [this](int index) { return labelCache[index].c_str(); }, [](int) { return UIIcon::Image; });
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
