@@ -232,6 +232,56 @@ void TxtReaderActivity::loop() {
   }
 
   const bool confirmReleased = mappedInput.wasReleased(MappedInputManager::Button::Confirm);
+#if FREEINK_DEVICE_PAPERMONO
+  const auto executePaperMonoSideLongAction = [&](const uint8_t action, const bool isUp) {
+    switch (action) {
+      case CrossPointSettings::PAGE_TURN:
+        requestPageTurn(false, true);
+        break;
+      case CrossPointSettings::PREVIOUS_PAGE:
+        requestPageTurn(true, false);
+        break;
+      case CrossPointSettings::SIDE_INCREASE_FONT:
+      case CrossPointSettings::SIDE_DECREASE_FONT:
+        changeReaderFontSize(action == CrossPointSettings::SIDE_INCREASE_FONT);
+        break;
+      case CrossPointSettings::SIDE_ROTATE_COUNTERCLOCKWISE:
+      case CrossPointSettings::SIDE_ROTATE_CLOCKWISE:
+        handleTwoFingerRotation(action == CrossPointSettings::SIDE_ROTATE_CLOCKWISE);
+        break;
+      case CrossPointSettings::SIDE_ROTATE_FLIP:
+        applyReaderOrientation(ReaderUtils::flippedOrientation(SETTINGS.orientation));
+        break;
+      case CrossPointSettings::BACK_HOME:
+        onGoHome();
+        break;
+      case CrossPointSettings::SIDE_PREVIOUS_CHAPTER:
+      case CrossPointSettings::SIDE_NEXT_CHAPTER:
+      case CrossPointSettings::IGNORE:
+        break;
+      default: {
+        const auto shortcut = static_cast<CrossPointSettings::SHORT_PWRBTN>(action);
+        if (shortcut == CrossPointSettings::QUICK_LOCK)
+          handleGlobalPowerButtonAction(shortcut, isUp ? QuickLockTrigger::SideUpLong : QuickLockTrigger::SideDownLong);
+        else if (!handleShortcutAction(shortcut))
+          handleGlobalPowerButtonAction(shortcut);
+        break;
+      }
+    }
+  };
+  if (confirmReleased) {
+    const bool swapped = mappedInput.isSideButtonSwapActive();
+    const uint8_t action = swapped ? SETTINGS.sideButtonUpLong : SETTINGS.sideButtonDownLong;
+    executePaperMonoSideLongAction(action, swapped);
+    return;
+  }
+  if (!touch.prev && !touch.next && mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    const bool swapped = mappedInput.isSideButtonSwapActive();
+    const uint8_t action = swapped ? SETTINGS.sideButtonDownLong : SETTINGS.sideButtonUpLong;
+    executePaperMonoSideLongAction(action, !swapped);
+    return;
+  }
+#else
   if (longPressMenuHandled) {
     if (confirmReleased || !mappedInput.isPressed(MappedInputManager::Button::Confirm)) {
       longPressMenuHandled = false;
@@ -285,6 +335,7 @@ void TxtReaderActivity::loop() {
     onGoHome();
     return;
   }
+#endif
 
   const auto side = readerButtonShortcuts.update(mappedInput, mappedInput.buttonSampleTime());
   if (ReaderButtonShortcuts::shouldConsume(side, mappedInput)) {

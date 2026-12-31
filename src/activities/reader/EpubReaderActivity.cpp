@@ -4064,6 +4064,7 @@ void EpubReaderActivity::loop() {
   }
 #endif
 
+#if !FREEINK_DEVICE_PAPERMONO
   // Long-press Confirm: execute the configured reader action without opening the menu.
   // The end-of-book menu receives the same input first and keeps this shortcut inert.
   if (!endOfBookMenuOpen && longPressMenuHandled) {
@@ -4093,6 +4094,7 @@ void EpubReaderActivity::loop() {
     executeReaderQuickAction(action);
     return;
   }
+#endif
 
 #if FREEINK_DEVICE_PAPERMONO
   // Paper Mono (DigitalTwoButton): physical side-button holds are translated by
@@ -4180,6 +4182,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+#if !FREEINK_DEVICE_PAPERMONO
   if (longPressBackHandled) {
     if (wasBackReleased() || !mappedInput.isPressed(MappedInputManager::Button::Back)) {
       longPressBackHandled = false;
@@ -4200,6 +4203,7 @@ void EpubReaderActivity::loop() {
     }
     return;
   }
+#endif
 
   // Short press BACK goes directly to home (or restores position if viewing footnote).
   // On Paper Mono, holding the Top side button synthesizes BTN_BACK: dispatch the

@@ -424,7 +424,8 @@ void ControlsOptionsActivity::buildOptionsScreen(UiApp::ScreenType& screen) {
     const fui::BitmapRef directionIcon = swipeActionIcon(setting.nameId);
     const char* sectionLabel =
         activeSubmenu == SettingAction::ControlsSideButtons
-            ? (setting.nameId == StrId::STR_DIR_LEFT ? leftUpLabel.c_str() : rightDownLabel.c_str())
+            ? ((setting.nameId == StrId::STR_DIR_LEFT || setting.nameId == StrId::STR_DIR_UP) ? leftUpLabel.c_str()
+                                                                                              : rightDownLabel.c_str())
             : I18N.get(setting.nameId);
     item.label = isSectionHeader ? uiListSectionHeaderLabel(values[i], sectionLabel)
                                  : (directionIcon ? "" : I18N.get(setting.nameId));

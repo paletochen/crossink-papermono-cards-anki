@@ -1015,6 +1015,8 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
 #if FREEINK_DEVICE_PAPERMONO
   // Migrate earlier Paper Mono settings files where Quick Actions was bound to
   // the hidden LongMenu trigger and sideButton*Long retained chapter-skip defaults.
+  // Also unconditionally clear hidden front-button long-press actions so they
+  // can never hijack Paper Mono's DigitalTwoButton Confirm/Back holds.
   if (powerChordAction != CHORD_DISABLED) {
     powerChordAction = CHORD_DISABLED;
     needsResave = true;
@@ -1029,6 +1031,14 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
     if (sideButtonUpLong == SIDE_PREVIOUS_CHAPTER) sideButtonUpLong = BACK_HOME;
     if (sideButtonDownLong == SIDE_NEXT_CHAPTER || sideButtonDownLong == IGNORE) sideButtonDownLong = QUICK_ACTIONS;
     quickActionsTrigger = static_cast<uint8_t>(QuickActions::Trigger::SideDownLong);
+    needsResave = true;
+  }
+  if (longPressMenuAction != LONG_MENU_OFF) {
+    longPressMenuAction = LONG_MENU_OFF;
+    needsResave = true;
+  }
+  if (longPressBackAction != LONG_MENU_OFF) {
+    longPressBackAction = LONG_MENU_OFF;
     needsResave = true;
   }
 #endif
