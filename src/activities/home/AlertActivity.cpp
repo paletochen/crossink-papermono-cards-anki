@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "CrossPointState.h"
+#include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -21,7 +22,8 @@ void AlertActivity::onEnter() {
 }
 
 void AlertActivity::loop() {
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+  if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, title.c_str()) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (goHomeOnBack) {
       onGoHome();
     } else {
@@ -39,10 +41,14 @@ void AlertActivity::render(RenderLock&&) {
   const int contentWidth = safe.width - 2 * metrics.contentSidePadding;
   const auto lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
 
-  const Rect header = UITheme::getHeaderRect(renderer, metrics.headerHeight);
-  GUI.drawHeader(renderer, header, title.c_str());
+  const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+  if (mappedInput.hasTouchHardware()) {
+    TouchHeaderBackButton::draw(renderer, header, title.c_str(), false);
+  } else {
+    GUI.drawHeader(renderer, header, title.c_str());
+  }
 
-  int y = header.y + header.height + metrics.verticalSpacing;
+  int y = TouchHeaderBackButton::contentTop(renderer, mappedInput) + metrics.verticalSpacing;
 
   const int maxLines = std::max(0, std::min(10, (safe.y + safe.height - y) / lineHeight));
   auto bodyLines = renderer.wrappedText(UI_10_FONT_ID, body.c_str(), contentWidth, maxLines);
