@@ -1,17 +1,16 @@
-# CrossInk-PaperMono-Cards
+# CrossInk-PaperMono-Cards-Anki
 
-Custom [CrossInk](https://github.com/uxjulia/CrossInk) e-reader firmware adapted for the **M5Stack Paper Mono (C153 — Full LoRa + NFC edition)** with dynamic **Lock Screen Cards**, **RX8130CE + M5PM1 timed deep sleep**, capacitive touch UI, AW9967 frontlight control, and USB Drive mode.
+Custom [CrossInk](https://github.com/uxjulia/CrossInk) e-reader firmware for the **M5Stack Paper Mono (C153 — Full LoRa + NFC edition)** combining:
+1. Full **M5Stack Paper Mono** hardware bring-up (ESP32-S3R8, 8 MB PSRAM, SSD1677 480×800 grayscale, FT6336G capacitive touch, AW9967 PM1 PWM frontlight, SDMMC, TinyUSB MSC USB Drive, and explicit LoRa/NFC power-off for maximum battery life).
+2. **Dynamic Lock Screen Cards** with **RX8130CE + M5PM1 hardware RTC timed shutdown** (wall-clock aligned refreshes with microamp standby).
+3. **Touch-First Anki Flashcards** synced with your self-hosted [`paletochen/anki-sync-bridge`](https://github.com/paletochen/anki-sync-bridge) Docker service (shared seamlessly with XTEINK X3 via AnkiWeb).
 
-## Hardware Support (M5Stack Paper Mono Full, C153)
-- **SoC & Memory**: ESP32-S3R8 (dual-core @ 240 MHz), 16 MB Flash, 8 MB Octal PSRAM (FreeType scalable `.ttf`/`.otf` fonts + PSRAM-backed grayscale framebuffers).
-- **Display & Frontlight**: 3.97" 480×800 SSD1677 e-paper panel (`PaperMonoDriver`) + AW9967 PWM frontlight via M5PM1.
-- **Touch & Buttons**: FT6336G capacitive touchscreen + 2 user buttons (`GPIO2`/`GPIO3`) + M5PM1 Power button.
-- **Power & Battery Savings**:
-  - Full M5PM1 hardware shutdown in sleep; **RX8130CE external hardware RTC alarm → M5PM1 GPIO0** for wall-clock aligned Cards wakeups with microamp standby power.
-  - Unused **SX1262 LoRa (`M5PM1 GPIO2`)** and **ST25R3916 NFC (`M5IOE1 IO4`)** rails are explicitly powered off at boot and before sleep to maximize battery life.
-- **Storage & USB**: Native SDMMC MicroSD + TinyUSB Mass Storage (**USB Drive** mode).
+## Anki Touch & Button Controls (Paper Mono)
+- **Decks & Settings**: Tap any deck or setting directly (or scroll with side buttons + hold 2nd button to confirm).
+- **Question Screen**: Tap the card or `[ Answer ]` to reveal; tap `[ Back ]` (or hold Top button) to return to the deck list; tap the top-right status strip to flag; swipe left/right or click side buttons to page multi-page cards.
+- **Answer Screen**: Tap the 4 dedicated bottom buttons (**Again / Hard / Good / Easy**) to rate; hold 2nd button for a one-handed **Good** shortcut; hold Top button to return to the deck list.
 
-## Default Controls (Paper Mono)
+## Default Reader Controls (Paper Mono)
 | Input | Menus | Reader |
 | :--- | :--- | :--- |
 | **Top button click (`GPIO2`)** | Up | Previous page |
@@ -30,4 +29,4 @@ pio run -e papermono -t upload
 ```
 
 ## OTA Updates
-Configured to check GitHub Releases from [`paletochen/crossink-papermono-cards`](https://github.com/paletochen/crossink-papermono-cards/releases) using full CalVer versioning (`v2.1.0.YYYYMMDD.HHMM`) and dual-engine (`esp_http_client` + wolfSSL) fallback.
+Configured to check GitHub Releases from [`paletochen/crossink-papermono-cards-anki`](https://github.com/paletochen/crossink-papermono-cards-anki/releases) using full CalVer versioning (`v2.1.0.YYYYMMDD.HHMM`) and dual-engine (`esp_http_client` + wolfSSL) fallback.

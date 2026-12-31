@@ -34,6 +34,7 @@
 #include "boot_sleep/ChargingBookPreparation.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
+#include "activities/anki/AnkiActivity.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "home/AlertActivity.h"
@@ -1118,6 +1119,10 @@ void ActivityManager::goToSettings(const bool dismissOnUpSwipe, const bool openL
   replaceActivity(std::move(settings));
 }
 
+void ActivityManager::goToAnki() {
+  replaceActivity(std::make_unique<AnkiActivity>(renderer, mappedInput));
+}
+
 void ActivityManager::goToFileBrowser(std::string path) {
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
 }
@@ -1331,6 +1336,8 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::Ref
       initialMenuItem = HomeMenuItem::FILE_TRANSFER;
     } else if (activityName == "NearbyStatsSync") {
       initialMenuItem = HomeMenuItem::FILE_TRANSFER;
+    } else if (activityName == "Anki") {
+      initialMenuItem = HomeMenuItem::ANKI;
     } else if (activityName == "Settings") {
       initialMenuItem = HomeMenuItem::SETTINGS_MENU;
     }

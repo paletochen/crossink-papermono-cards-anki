@@ -117,6 +117,7 @@ class HomeActivity final : public Activity {
   static void onPluginsOpen();
   void onReadingStatsOpen();
   void onSavedItemsOpen();
+  void onAnkiOpen();
 
   int getMenuItemCount() const;
   bool storeCoverBuffer();    // Store frame buffer for cover image

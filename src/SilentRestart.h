@@ -18,6 +18,7 @@ enum class NetworkBootTarget : uint32_t {
   MANAGE_FONTS = 7,
   DOWNLOAD_ASSETS = 8,
   PLUGINS = 9,
+  ANKI = 10,
 };
 
 constexpr bool isNetworkBootTargetValue(const uint32_t value) {
@@ -30,6 +31,7 @@ constexpr bool isNetworkBootTargetValue(const uint32_t value) {
     case NetworkBootTarget::MANAGE_FONTS:
     case NetworkBootTarget::DOWNLOAD_ASSETS:
     case NetworkBootTarget::PLUGINS:
+    case NetworkBootTarget::ANKI:
       return true;
   }
   return false;
@@ -42,7 +44,8 @@ static_assert(isNetworkBootTargetValue(static_cast<uint32_t>(NetworkBootTarget::
                   isNetworkBootTargetValue(static_cast<uint32_t>(NetworkBootTarget::FILE_TRANSFER)) &&
                   isNetworkBootTargetValue(static_cast<uint32_t>(NetworkBootTarget::MANAGE_FONTS)) &&
                   isNetworkBootTargetValue(static_cast<uint32_t>(NetworkBootTarget::DOWNLOAD_ASSETS)) &&
-                  isNetworkBootTargetValue(static_cast<uint32_t>(NetworkBootTarget::PLUGINS)),
+                  isNetworkBootTargetValue(static_cast<uint32_t>(NetworkBootTarget::PLUGINS)) &&
+                  isNetworkBootTargetValue(static_cast<uint32_t>(NetworkBootTarget::ANKI)),
               "Every network boot target must pass RTC target validation");
 
 bool silentRestart();                                            // home screen
@@ -51,6 +54,7 @@ bool silentRestartToReader(bool cleanImageBaseOnEntry = false);  // currently-op
 bool restartToHomeAfterStorageHandoff();
 bool silentRestartToNetwork(NetworkBootTarget target, uint32_t payload = 0);
 bool silentRestartToManageFonts();
+bool silentRestartToAnki();
 
 void armSilentRestartReaderPageBuild(const std::string& bookPath, uint16_t spineIndex, uint16_t targetPage,
                                      bool autoPageTurnActive);

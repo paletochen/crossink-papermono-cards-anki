@@ -67,6 +67,7 @@ enum class HomeMenuAction {
   ReadingStats,
   Bookmarks,
   FileTransfer,
+  Anki,
   Settings,
 };
 
@@ -254,6 +255,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
 
+  items.push({tr(STR_ANKI), Anki, HomeMenuAction::Anki});
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
 }
@@ -283,6 +285,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
 
+  items.push({tr(STR_ANKI), Anki, HomeMenuAction::Anki});
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;
 }
@@ -307,6 +310,8 @@ HomeMenuAction homeActionForInitialMenuItem(HomeMenuItem item) {
       return HomeMenuAction::LockScreens;
     case HomeMenuItem::PLUGINS:
       return HomeMenuAction::Plugins;
+    case HomeMenuItem::ANKI:
+      return HomeMenuAction::Anki;
     case HomeMenuItem::FILE_TRANSFER:
       return HomeMenuAction::FileTransfer;
     case HomeMenuItem::SETTINGS_MENU:
@@ -518,7 +523,7 @@ static_assert(HomeActivity::kMaxCachedBooks >= LyraCarouselMetrics::values.homeR
 int HomeActivity::getMenuItemCount() const {
   if (coverGridUi) return static_cast<int>(recentBooks.size()) + (4 + hasPlugins);
   const auto& metrics = UITheme::getInstance().getMetrics();
-  int count = 5;  // File Browser, Library, LockScreens, File transfer, Settings
+  int count = 6;  // File Browser, Library, LockScreens, Anki, File transfer, Settings
   if (!metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
     count += getVisibleRecentBookCount();
   } else if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
@@ -1617,6 +1622,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
+          case HomeMenuAction::Anki:
+            onAnkiOpen();
+            break;
           case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
             break;
@@ -1863,6 +1871,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
+        break;
+      case HomeMenuAction::Anki:
+        onAnkiOpen();
         break;
       case HomeMenuAction::Settings:
         onSettingsOpen();
@@ -2523,4 +2534,8 @@ void HomeActivity::onSavedItemsOpen() {
     return;
   }
   startActivityForResult(std::move(savedItems), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+void HomeActivity::onAnkiOpen() {
+  activityManager.goToAnki();
 }

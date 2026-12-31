@@ -183,7 +183,8 @@ enum UIIcon {
   Chart,
   BookCheck,
   Plugins,
-  LockScreens
+  LockScreens,
+  Anki
 };
 
 // Default theme implementation (Classic Theme)

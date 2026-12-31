@@ -19,6 +19,7 @@
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/anki.h"
 #include "components/icons/lockscreens.h"
 #include "components/icons/readingStatsIcons.h"
 #include "fontIds.h"
@@ -52,6 +53,8 @@ int mainMenuIconYOffset(const UIIcon icon) {
     case UIIcon::Settings:
       return -2;
     case UIIcon::LockScreens:
+      return -2;
+    case UIIcon::Anki:
       return -2;
     case UIIcon::Library:
       return -4;
@@ -115,6 +118,8 @@ const freeink::Icon* LyraTheme::iconForName(UIIcon icon, uint32_t size) {
         return &icon_radio_tower_32;
       case UIIcon::LockScreens:
         return &icon_lockscreens_32;
+      case UIIcon::Anki:
+        return &icon_anki_32;
       default:
         return nullptr;
     }
@@ -645,7 +650,7 @@ void LyraTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount
                                const std::function<UIIcon(int index)>& rowIcon) const {
   const auto& menuMetrics = UITheme::getInstance().getMetrics();
 
-  constexpr int maxVisibleItems = 8;
+  constexpr int maxVisibleItems = 9;
   const int rowStep = menuMetrics.menuRowHeight + menuMetrics.menuSpacing;
   const int pageItems = std::clamp((rect.height + menuMetrics.menuSpacing) / rowStep, 1, maxVisibleItems);
   const int totalPages = (buttonCount + pageItems - 1) / pageItems;

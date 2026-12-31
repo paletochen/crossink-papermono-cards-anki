@@ -538,6 +538,7 @@ bool silentRestartToNetwork(const NetworkBootTarget target, const uint32_t paylo
 }
 
 bool silentRestartToManageFonts() { return silentRestartToNetwork(NetworkBootTarget::MANAGE_FONTS); }
+bool silentRestartToAnki() { return silentRestartToNetwork(NetworkBootTarget::ANKI); }
 
 static uint32_t encodeKOReaderSyncOrientation(const uint8_t orientation) {
   return orientation < CrossPointSettings::ORIENTATION_COUNT ? static_cast<uint32_t>(orientation) + 1 : 0;
@@ -2197,6 +2198,10 @@ void setup() {
         }
         break;
       }
+      case NetworkBootTarget::ANKI:
+        activityManager.goToAnki();
+        launched = true;
+        break;
     }
     if (!launched) {
       LOG_ERR("MAIN", "Minimal network boot target failed; returning home");
