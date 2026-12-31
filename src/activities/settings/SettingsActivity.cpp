@@ -2163,7 +2163,9 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
     const fui::BitmapRef itemIcon = directionIcon ? directionIcon : endpointIcon;
     const char* sectionLabel =
         activeSubmenu == SettingAction::ControlsSideButtons
-            ? (settings[i].nameId == StrId::STR_DIR_LEFT ? leftUpLabel.c_str() : rightDownLabel.c_str())
+            ? ((settings[i].nameId == StrId::STR_DIR_LEFT || settings[i].nameId == StrId::STR_DIR_UP)
+                   ? leftUpLabel.c_str()
+                   : rightDownLabel.c_str())
             : I18N.get(settings[i].nameId);
     item.label = isSectionHeader ? uiListSectionHeaderLabel(values[i], sectionLabel)
                                  : (directionIcon ? "" : I18N.get(settings[i].nameId));

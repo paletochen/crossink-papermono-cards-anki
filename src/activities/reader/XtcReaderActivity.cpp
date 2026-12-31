@@ -312,6 +312,77 @@ void XtcReaderActivity::loop() {
     return;
   }
 
+#if FREEINK_DEVICE_PAPERMONO
+  const auto executePaperMonoSideLongAction = [&](const uint8_t action, const bool isUp, const bool fallbackMenu) {
+    switch (action) {
+      case CrossPointSettings::BACK_HOME:
+        onGoHome();
+        break;
+      case CrossPointSettings::SIDE_PREVIOUS_CHAPTER:
+      case CrossPointSettings::SIDE_NEXT_CHAPTER: {
+        const bool next = action == CrossPointSettings::SIDE_NEXT_CHAPTER;
+        if (!next && currentPage == 0) break;
+        bool goHome = false;
+        {
+          RenderLock lock(*this);
+          const uint32_t pageCount = xtc->getPageCount();
+          if (currentPage >= pageCount) {
+            if (next)
+              goHome = true;
+            else
+              currentPage = pageCount > 0 ? pageCount - 1 : 0;
+          } else {
+            uint32_t forwardReadSeconds = 0;
+            const bool recordForward = next && forwardPageReadElapsed(forwardReadSeconds, "side_long_press");
+            recordCurrentPageReadingTime("side_long_press", /*deferStorage=*/true);
+            currentPage =
+                next ? std::min<uint32_t>(currentPage + 10, pageCount) : (currentPage >= 10 ? currentPage - 10 : 0);
+            if (recordForward) recordForwardPageTurn(forwardReadSeconds, false);
+          }
+        }
+        if (goHome)
+          onGoHome();
+        else
+          requestUpdate();
+        break;
+      }
+      case CrossPointSettings::SIDE_INCREASE_FONT:
+      case CrossPointSettings::SIDE_DECREASE_FONT:
+      case CrossPointSettings::SIDE_ROTATE_COUNTERCLOCKWISE:
+      case CrossPointSettings::SIDE_ROTATE_CLOCKWISE:
+      case CrossPointSettings::SIDE_ROTATE_FLIP:
+        break;
+      case CrossPointSettings::IGNORE:
+        if (fallbackMenu) openReaderMenu();
+        break;
+      default: {
+        const auto shortcut = static_cast<CrossPointSettings::SHORT_PWRBTN>(action);
+        if (shortcut == CrossPointSettings::QUICK_LOCK)
+          handleGlobalPowerButtonAction(shortcut, isUp ? QuickLockTrigger::SideUpLong : QuickLockTrigger::SideDownLong);
+        else if (!handleShortcutAction(shortcut))
+          handleGlobalPowerButtonAction(shortcut);
+        break;
+      }
+    }
+  };
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    const bool swapped = mappedInput.isSideButtonSwapActive();
+    const uint8_t action = swapped ? SETTINGS.sideButtonUpLong : SETTINGS.sideButtonDownLong;
+    executePaperMonoSideLongAction(action, swapped, /*fallbackMenu=*/true);
+    return;
+  }
+  if (ReaderUtils::isTouchMenuGesture(mappedInput)) {
+    openReaderMenu();
+    return;
+  }
+  if (!touch.prev && !touch.next && mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    const bool swapped = mappedInput.isSideButtonSwapActive();
+    const uint8_t action = swapped ? SETTINGS.sideButtonDownLong : SETTINGS.sideButtonUpLong;
+    executePaperMonoSideLongAction(action, !swapped, /*fallbackMenu=*/false);
+    return;
+  }
+#else
   if (longPressMenuHandled) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) ||
         !mappedInput.isPressed(MappedInputManager::Button::Confirm)) {
@@ -378,6 +449,7 @@ void XtcReaderActivity::loop() {
     onGoHome();
     return;
   }
+#endif
 
   const auto side = readerButtonShortcuts.update(mappedInput, mappedInput.buttonSampleTime());
   if (ReaderButtonShortcuts::shouldConsume(side, mappedInput)) {
