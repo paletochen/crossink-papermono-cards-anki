@@ -30,6 +30,70 @@ bool validBaseUrl(const std::string& value) {
   return supported && value.find_first_of(" \t\r\n") == std::string::npos;
 }
 
+std::string formatHttpErrorDetail(const int status, const std::string& body) {
+  std::string msg;
+  if (!body.empty()) {
+    size_t start = body.find_first_not_of(" \t\r\n");
+    if (start != std::string::npos) {
+      const std::string trimmed = body.substr(start, 512);
+      if (!trimmed.empty() && trimmed[0] == '{') {
+        JsonDocument doc;
+        if (!deserializeJson(doc, trimmed)) {
+          if (doc["detail"].is<const char*>()) {
+            msg = doc["detail"].as<const char*>();
+          } else if (doc["error"].is<const char*>()) {
+            msg = doc["error"].as<const char*>();
+          } else if (doc["message"].is<const char*>()) {
+            msg = doc["message"].as<const char*>();
+          }
+        }
+      }
+      if (msg.empty()) {
+        // Strip basic HTML tags and collapse whitespace for non-JSON proxy errors.
+        bool inTag = false;
+        for (const char ch : trimmed) {
+          if (ch == '<') {
+            inTag = true;
+            continue;
+          }
+          if (ch == '>') {
+            inTag = false;
+            if (!msg.empty() && msg.back() != ' ') msg.push_back(' ');
+            continue;
+          }
+          if (inTag) continue;
+          const unsigned char uc = static_cast<unsigned char>(ch);
+          if (uc == '\r' || uc == '\n' || uc == '\t') {
+            if (!msg.empty() && msg.back() != ' ') msg.push_back(' ');
+          } else if (uc >= 32 && uc < 127) {
+            msg.push_back(ch);
+          }
+          if (msg.size() >= 120) break;
+        }
+      }
+    }
+  }
+  while (!msg.empty() && msg.back() == ' ') msg.pop_back();
+  if (msg.size() > 120) msg.resize(120);
+  if (msg.empty()) return "HTTP " + std::to_string(status);
+  return "HTTP " + std::to_string(status) + ": " + msg;
+}
+
+std::string readTempFileSnippet(const char* path, const size_t maxBytes = 512) {
+  HalFile file;
+  if (!Storage.openFileForRead("ANKI", path, file)) return {};
+  std::string out;
+  std::array<uint8_t, 256> buf;
+  while (out.size() < maxBytes && file.available()) {
+    const size_t want = std::min(buf.size(), maxBytes - out.size());
+    const int n = file.read(buf.data(), want);
+    if (n <= 0) break;
+    out.append(reinterpret_cast<const char*>(buf.data()), static_cast<size_t>(n));
+  }
+  file.close();
+  return out;
+}
+
 #if defined(FREEINK_NET_WOLFSSL)
 AnkiSyncClient::Error pullWolfSsl(const std::string& url, std::string& detail) {
   Storage.remove(AnkiStore::PULL_TEMP_PATH);
@@ -80,12 +144,16 @@ AnkiSyncClient::Error pullWolfSsl(const std::string& url, std::string& detail) {
     return AnkiSyncClient::Error::AUTH_FAILED;
   }
   if (status != 200) {
-    Storage.remove(AnkiStore::PULL_TEMP_PATH);
     if (status < 0) {
+      Storage.remove(AnkiStore::PULL_TEMP_PATH);
       detail = "Connection failed";
+      LOG_ERR("ANKI", "pullWolfSsl failed: %s (%d)", url.c_str(), status);
       return AnkiSyncClient::Error::NETWORK_ERROR;
     }
-    detail = "HTTP " + std::to_string(status);
+    const std::string errBody = readTempFileSnippet(AnkiStore::PULL_TEMP_PATH);
+    Storage.remove(AnkiStore::PULL_TEMP_PATH);
+    detail = formatHttpErrorDetail(status, errBody);
+    LOG_ERR("ANKI", "pullWolfSsl %s -> %s", url.c_str(), detail.c_str());
     return AnkiSyncClient::Error::SERVER_ERROR;
   }
   if (tooLarge) {
@@ -133,9 +201,11 @@ AnkiSyncClient::Error pushWolfSsl(const std::string& url, const std::string& pay
   if (status != 200) {
     if (status < 0) {
       detail = "Connection failed";
+      LOG_ERR("ANKI", "pushWolfSsl failed: %s (%d)", url.c_str(), status);
       return AnkiSyncClient::Error::NETWORK_ERROR;
     }
-    detail = "HTTP " + std::to_string(status);
+    detail = formatHttpErrorDetail(status, http.getString());
+    LOG_ERR("ANKI", "pushWolfSsl %s -> %s", url.c_str(), detail.c_str());
     return AnkiSyncClient::Error::SERVER_ERROR;
   }
 
@@ -267,7 +337,12 @@ AnkiSyncClient::Error AnkiSyncClient::pull(std::string& detail) {
     return Error::AUTH_FAILED;
   }
   if (lastHttpCode != 200) {
-    detail = "HTTP " + std::to_string(lastHttpCode);
+    std::string errBody;
+    std::array<char, 512> errBuf;
+    const int n = esp_http_client_read(client, errBuf.data(), errBuf.size());
+    if (n > 0) errBody.assign(errBuf.data(), static_cast<size_t>(n));
+    detail = formatHttpErrorDetail(lastHttpCode, errBody);
+    LOG_ERR("ANKI", "pull %s -> %s", url.c_str(), detail.c_str());
     output.close();
     Storage.remove(AnkiStore::PULL_TEMP_PATH);
     closeClient(client);
@@ -405,7 +480,8 @@ AnkiSyncClient::Error AnkiSyncClient::push(std::string& detail) {
 
   if (lastHttpCode == 401 || lastHttpCode == 403) return Error::AUTH_FAILED;
   if (lastHttpCode != 200) {
-    detail = "HTTP " + std::to_string(lastHttpCode);
+    detail = formatHttpErrorDetail(lastHttpCode, response);
+    LOG_ERR("ANKI", "push %s -> %s", url.c_str(), detail.c_str());
     return Error::SERVER_ERROR;
   }
   if (!responseRead) return Error::RESPONSE_TOO_LARGE;
