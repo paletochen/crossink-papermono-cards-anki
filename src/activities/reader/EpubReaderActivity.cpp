@@ -4094,21 +4094,84 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+#if FREEINK_DEVICE_PAPERMONO
+  // Paper Mono (DigitalTwoButton): physical side-button holds are translated by
+  // InputManager into BTN_BACK (Up hold) and BTN_CONFIRM (Down hold), so
+  // ReaderButtonShortcuts never sees held BTN_UP/BTN_DOWN. Dispatch the user's
+  // configured sideButtonUpLong / sideButtonDownLong actions directly here so
+  // Controls -> Side Buttons matches hardware reality 1:1.
+  const auto executePaperMonoSideLongAction = [&](const uint8_t action, const bool isUp, const bool fallbackMenu) {
+    switch (action) {
+      case CrossPointSettings::SIDE_PREVIOUS_CHAPTER:
+      case CrossPointSettings::SIDE_NEXT_CHAPTER: {
+        const bool next = action == CrossPointSettings::SIDE_NEXT_CHAPTER;
+        if (handleEndOfBookPageTurn(next)) break;
+        clearPendingManualPageTurns();
+        if (!next && isAtBookStart()) break;
+        if (!next && section && section->currentPage > 0) {
+          section->currentPage = 0;
+        } else {
+          RenderLock lock(*this);
+          nextPageNumber = 0;
+          if (next)
+            currentSpineIndex++;
+          else if (currentSpineIndex > 0)
+            currentSpineIndex--;
+          section.reset();
+        }
+        requestUpdate();
+        break;
+      }
+      case CrossPointSettings::SIDE_INCREASE_FONT:
+      case CrossPointSettings::SIDE_DECREASE_FONT:
+        if (ReaderUtils::changeReaderFontSizeWithFeedback(renderer, action == CrossPointSettings::SIDE_INCREASE_FONT))
+          reindexCurrentSection();
+        break;
+      case CrossPointSettings::SIDE_ROTATE_COUNTERCLOCKWISE:
+      case CrossPointSettings::SIDE_ROTATE_CLOCKWISE:
+        applyOrientation(
+            ReaderUtils::rotatedOrientation(SETTINGS.orientation, action == CrossPointSettings::SIDE_ROTATE_CLOCKWISE));
+        requestUpdate();
+        break;
+      case CrossPointSettings::SIDE_ROTATE_FLIP:
+        applyOrientation(ReaderUtils::flippedOrientation(SETTINGS.orientation));
+        requestUpdate();
+        break;
+      case CrossPointSettings::BACK_HOME: {
+        const int depth = footnoteDepth.load(std::memory_order_relaxed);
+        if (depth > 0) {
+          if (!restoreSavedPosition(depth)) deferredFootnoteBackDepth = depth;
+          break;
+        }
+        onGoHome();
+        break;
+      }
+      case CrossPointSettings::IGNORE:
+        if (fallbackMenu) openReaderMenu();
+        break;
+      default: {
+        const auto shortcut = static_cast<CrossPointSettings::SHORT_PWRBTN>(action);
+        if (shortcut == CrossPointSettings::QUICK_LOCK)
+          handleGlobalPowerButtonAction(shortcut, isUp ? QuickLockTrigger::SideUpLong : QuickLockTrigger::SideDownLong);
+        else if (!handleShortcutAction(shortcut))
+          handleGlobalPowerButtonAction(shortcut);
+        break;
+      }
+    }
+  };
+#endif
+
   // Enter reader menu activity (on Paper Mono, holding the 2nd side button
-  // synthesizes BTN_CONFIRM; route its release directly to the configured
-  // long-press menu action such as Quick Actions, since touch gestures open
-  // the full reader menu).
+  // synthesizes BTN_CONFIRM; dispatch the configured Down Long-Press setting).
   if (!endOfBookMenuOpen && confirmReleased) {
 #if FREEINK_DEVICE_PAPERMONO
-    if (SETTINGS.longPressMenuAction != CrossPointSettings::LONG_MENU_OFF) {
-      const auto action = static_cast<CrossPointSettings::LONG_PRESS_MENU_ACTION>(SETTINGS.longPressMenuAction);
-      if (action == CrossPointSettings::LONG_MENU_LIBRARY || ReaderUtils::isNavigationLongPressAction(action))
-        mappedInput.suppressNextConfirmRelease();
-      executeReaderQuickAction(action);
-      return;
-    }
-#endif
+    const bool swapped = mappedInput.isSideButtonSwapActive();
+    const uint8_t action = swapped ? SETTINGS.sideButtonUpLong : SETTINGS.sideButtonDownLong;
+    executePaperMonoSideLongAction(action, swapped, /*fallbackMenu=*/true);
+    return;
+#else
     openReaderMenu();
+#endif
   } else if (!endOfBookMenuOpen && ReaderUtils::isTouchMenuGesture(mappedInput)) {
     openReaderMenu();
   }
@@ -4124,7 +4187,8 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  if (!longPressBackHandled && mappedInput.isPressed(MappedInputManager::Button::Back) &&
+  if (!longPressBackHandled && SETTINGS.longPressBackAction != CrossPointSettings::LONG_MENU_OFF &&
+      mappedInput.isPressed(MappedInputManager::Button::Back) &&
       mappedInput.getHeldTime() >= ReaderUtils::GO_HOME_MS) {
     longPressBackHandled = true;
     const auto action = static_cast<CrossPointSettings::LONG_PRESS_MENU_ACTION>(SETTINGS.longPressBackAction);
@@ -4137,7 +4201,17 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  // Short press BACK goes directly to home (or restores position if viewing footnote)
+  // Short press BACK goes directly to home (or restores position if viewing footnote).
+  // On Paper Mono, holding the Top side button synthesizes BTN_BACK: dispatch the
+  // configured Up Long-Press setting (defaults to Back / Home) regardless of hold length.
+#if FREEINK_DEVICE_PAPERMONO
+  if (!touch.prev && !touch.next && wasBackReleased()) {
+    const bool swapped = mappedInput.isSideButtonSwapActive();
+    const uint8_t action = swapped ? SETTINGS.sideButtonDownLong : SETTINGS.sideButtonUpLong;
+    executePaperMonoSideLongAction(action, !swapped, /*fallbackMenu=*/false);
+    return;
+  }
+#else
   if (!touch.prev && !touch.next && wasBackReleased() && mappedInput.getHeldTime() < ReaderUtils::GO_HOME_MS) {
     const int depth = footnoteDepth.load(std::memory_order_relaxed);
     if (depth > 0) {
@@ -4147,6 +4221,7 @@ void EpubReaderActivity::loop() {
     onGoHome();
     return;
   }
+#endif
 
   const auto side = readerButtonShortcuts.update(mappedInput, mappedInput.buttonSampleTime());
   if (ReaderButtonShortcuts::shouldConsume(side, mappedInput)) {
