@@ -12,6 +12,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "anki/AnkiMdns.h"
 #include "anki/AnkiStore.h"
+#include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "../../anki/AnkiFirmwareVersion.h"
@@ -55,6 +56,10 @@ void AnkiSettingsActivity::onEnter() {
 
 void AnkiSettingsActivity::loop() {
 #if CROSSINK_APP_CAP_TOUCH
+  if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, tr(STR_ANKI_SETTINGS))) {
+    finish();
+    return;
+  }
   int touchedIndex = -1;
   if (mappedInput.wasItemTouchedDown(touchedIndex) && touchedIndex >= 0 && touchedIndex < MENU_ITEMS) {
     if (selectedIndex != touchedIndex) {
@@ -224,10 +229,14 @@ void AnkiSettingsActivity::render(RenderLock&&) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_ANKI_SETTINGS),
-                 ankiFirmwareVersionLabel());
+  const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+  if (mappedInput.hasTouchHardware()) {
+    TouchHeaderBackButton::draw(renderer, header, tr(STR_ANKI_SETTINGS), false, 0, ankiFirmwareVersionLabel());
+  } else {
+    GUI.drawHeader(renderer, header, tr(STR_ANKI_SETTINGS), ankiFirmwareVersionLabel());
+  }
 
-  const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  const int contentTop = TouchHeaderBackButton::contentTop(renderer, mappedInput) + metrics.verticalSpacing;
   const int statusHeight = statusMessage.empty() ? 0 : renderer.getLineHeight(SMALL_FONT_ID) + metrics.verticalSpacing;
   const int contentHeight =
       pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing * 2 - statusHeight;

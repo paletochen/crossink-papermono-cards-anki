@@ -44,6 +44,14 @@ std::string trim(std::string value) {
   return std::string(first, last);
 }
 
+bool isValidAsciiToken(const std::string& token) {
+  if (token.empty()) return false;
+  for (const unsigned char c : token) {
+    if (c < 0x21 || c > 0x7E) return false;
+  }
+  return true;
+}
+
 bool parseCardId(const JsonVariantConst& value, uint64_t& id) {
   if (value.is<const char*>()) {
     const char* text = value.as<const char*>();
@@ -157,7 +165,11 @@ bool AnkiStore::loadConfiguration(std::string& error) {
   serverUrl = doc["server_url"] | std::string("");
   bool tokenOk = false;
   apiToken = obfuscation::deobfuscateFromBase64(doc["api_token_obf"] | "", &tokenOk);
-  if (!tokenOk) apiToken = doc["api_token"] | std::string("");
+  if (!tokenOk || !isValidAsciiToken(apiToken)) {
+    // Reject corrupted / other-device MAC-obfuscated tokens (e.g. SD card copied from another ESP32).
+    const std::string plain = doc["api_token"] | std::string("");
+    apiToken = isValidAsciiToken(plain) ? plain : std::string("");
+  }
   leftHanded = doc["left_handed"] | false;
   setMaxCardsPerDeck(static_cast<uint16_t>(doc["max_cards_per_deck"] | 250));
   setMaxCardsTotal(static_cast<uint16_t>(doc["max_cards_total"] | 1000));

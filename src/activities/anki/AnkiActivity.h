@@ -62,6 +62,7 @@ class AnkiActivity final : public Activity {
   bool flagHoldFired = false;
 
 #if CROSSINK_APP_CAP_TOUCH
+  Rect touchHeaderBackRect{};
   Rect touchFlagRect{};
   Rect touchBackRect{};
   Rect touchShowAnswerRect{};

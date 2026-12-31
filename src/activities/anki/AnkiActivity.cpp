@@ -22,7 +22,14 @@
 #include "activities/util/ConfirmationActivity.h"
 #include "anki/AnkiMdns.h"
 #include "anki/AnkiSyncClient.h"
+#include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
+#if CROSSINK_APP_CAP_TOUCH
+#include <FreeInkUIIcon.h>
+
+#include "components/UiAppHelpers.h"
+#include "components/icons/touchHeaderIcons.h"
+#endif
 #include "fontIds.h"
 
 namespace {
@@ -1148,6 +1155,10 @@ void AnkiActivity::rebuildMenu() {
 void AnkiActivity::loop() {
   if (state == State::MENU) {
 #if CROSSINK_APP_CAP_TOUCH
+    if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, tr(STR_ANKI))) {
+      onGoHome(HomeMenuItem::ANKI);
+      return;
+    }
     int touchedIndex = -1;
     if (mappedInput.wasItemTouchedDown(touchedIndex) && touchedIndex >= 0 &&
         touchedIndex < static_cast<int>(menuItems.size())) {
@@ -1374,6 +1385,8 @@ void AnkiActivity::performNetworkAction() {
     state = State::ERROR;
     if (result == AnkiSyncClient::Error::NETWORK_ERROR) {
       message = tr(STR_ANKI_NETWORK_HINT);
+      if (!ANKI_STORE.getServerUrl().empty()) message += "\n" + ANKI_STORE.getServerUrl();
+      if (!detail.empty() && detail.size() < 200) message += "\n" + detail;
     } else {
       message = AnkiSyncClient::errorString(result);
       if (!detail.empty() && detail.size() < 200) message += "\n" + detail;
@@ -1396,11 +1409,13 @@ void AnkiActivity::offerDiscoverAfterConnectFailure() {
 
 void AnkiActivity::onDiscoverOfferResult(const bool search) {
   if (!search) {
-    // User is sure Anki is running — keep URL, show guidance.
+    // User is sure Anki is running — keep URL, show guidance + exact error.
     WiFi.disconnect(false);
     esp_wifi_stop();
     state = State::ERROR;
     message = tr(STR_ANKI_NETWORK_HINT);
+    if (!ANKI_STORE.getServerUrl().empty()) message += "\n" + ANKI_STORE.getServerUrl();
+    if (!detail.empty() && detail.size() < 200) message += "\n" + detail;
     restartOnDismiss = true;
     networkAction = NetworkAction::NONE;
     requestUpdate();
@@ -1692,6 +1707,15 @@ bool AnkiActivity::handleCardTouch(const bool answer) {
   int ty = 0;
   if (!mappedInput.wasScreenTapped(tx, ty)) return false;
 
+  // Tapping the top-left '<' back arrow exits card review back to the deck list.
+  if (contains(touchHeaderBackRect, tx, ty)) {
+    applyUiOrientation(false);
+    state = State::MENU;
+    rebuildMenu();
+    requestUpdate();
+    return true;
+  }
+
   // Tapping the top-right status strip toggles the card flag.
   if (contains(touchFlagRect, tx, ty)) {
     return applyFlagToggle();
@@ -1754,10 +1778,14 @@ void AnkiActivity::renderMenu() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageWidth = renderer.getScreenWidth();
   const int pageHeight = renderer.getScreenHeight();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_ANKI),
-                 ankiFirmwareVersionLabel());
+  const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+  if (mappedInput.hasTouchHardware()) {
+    TouchHeaderBackButton::draw(renderer, header, tr(STR_ANKI), false, 0, ankiFirmwareVersionLabel());
+  } else {
+    GUI.drawHeader(renderer, header, tr(STR_ANKI), ankiFirmwareVersionLabel());
+  }
 
-  const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  const int contentTop = TouchHeaderBackButton::contentTop(renderer, mappedInput) + metrics.verticalSpacing;
   const int contentHeight = pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing * 2;
   GUI.drawList(
       renderer, Rect{0, contentTop, pageWidth, contentHeight}, static_cast<int>(menuItems.size()), selectedIndex,
@@ -2015,7 +2043,14 @@ void AnkiActivity::renderCard(const bool answer) {
                  : static_cast<unsigned>((static_cast<uint32_t>(total - remaining) * 100u) / total);
 
   const int padX = metrics.contentSidePadding;
-  const int statusInnerW = std::max(1, safe.width - 2 * padX);
+#if CROSSINK_APP_CAP_TOUCH
+  const bool showCardBackArrow = mappedInput.hasTouchHardware();
+  const int cardBackLaneW = showCardBackArrow ? 40 : 0;
+#else
+  const int cardBackLaneW = 0;
+#endif
+  const int statusLeftX = safe.x + padX + cardBackLaneW;
+  const int statusInnerW = std::max(1, safe.width - 2 * padX - cardBackLaneW);
   const int statsFont = UI_10_FONT_ID;
   const int statsLineH = renderer.getLineHeight(statsFont);
   constexpr int kBarH = 8;
@@ -2033,7 +2068,7 @@ void AnkiActivity::renderCard(const bool answer) {
   int cursorY = safe.y + gapAfterHeader;
 
   const int barY = cursorY;
-  const int barX = safe.x + padX;
+  const int barX = statusLeftX;
   const int barW = contentW;
   renderer.drawRect(barX, barY, barW, kBarH);
   if (total > 0 && percentDone > 0) {
@@ -2048,7 +2083,7 @@ void AnkiActivity::renderCard(const bool answer) {
   snprintf(stats, sizeof(stats), tr(STR_ANKI_PROGRESS_FORMAT), static_cast<unsigned int>(remaining),
            static_cast<unsigned int>(total), percentDone);
   const int statsW = renderer.getTextWidth(statsFont, stats, EpdFontFamily::REGULAR);
-  renderer.drawText(statsFont, safe.x + padX, statsY, stats, true, EpdFontFamily::REGULAR);
+  renderer.drawText(statsFont, statusLeftX, statsY, stats, true, EpdFontFamily::REGULAR);
 
   // Right of content column: deck name (flag sits further right when set).
   constexpr int kSideGap = 8;
@@ -2059,7 +2094,7 @@ void AnkiActivity::renderCard(const bool answer) {
     const int nameCap = std::max(40, contentW / 3);
     nameFit = renderer.truncatedText(statsFont, deckInfo.name.c_str(), nameCap, EpdFontFamily::BOLD);
     nameW = renderer.getTextWidth(statsFont, nameFit.c_str(), EpdFontFamily::BOLD);
-    renderer.drawText(statsFont, safe.x + padX + contentW - nameW, statsY, nameFit.c_str(), true,
+    renderer.drawText(statsFont, statusLeftX + contentW - nameW, statsY, nameFit.c_str(), true,
                       EpdFontFamily::BOLD);
   }
 
@@ -2076,7 +2111,7 @@ void AnkiActivity::renderCard(const bool answer) {
         if (!frontFit.empty()) {
           const int frontW = renderer.getTextWidth(statsFont, frontFit.c_str(), EpdFontFamily::REGULAR);
           // Center within the middle slot (between progress and deck).
-          const int midSlotX = safe.x + padX + leftEdge;
+          const int midSlotX = statusLeftX + leftEdge;
           const int frontX = midSlotX + std::max(0, (midMaxW - frontW) / 2);
           renderer.drawText(statsFont, frontX, statsY, frontFit.c_str(), true, EpdFontFamily::REGULAR);
         }
@@ -2086,7 +2121,7 @@ void AnkiActivity::renderCard(const bool answer) {
 
   // Flag column (right of content): orientation-specific vertical placement.
   if (showFlag) {
-    const int flagX = safe.x + padX + statusInnerW - kFlagW;
+    const int flagX = statusLeftX + statusInnerW - kFlagW;
     int flagY = barY;
     if (landscape) {
       // Top of flag sits on the lower progress-bar edge (dropped under the bar).
@@ -2115,9 +2150,21 @@ void AnkiActivity::renderCard(const bool answer) {
   cursorY = statsY + statsLineH + gapStatsSep;
 
   const int separatorY = cursorY;
-  renderer.fillRect(safe.x + padX, separatorY, statusInnerW, 1, true);
+  renderer.fillRect(safe.x + padX, separatorY, std::max(1, safe.width - 2 * padX), 1, true);
 
 #if CROSSINK_APP_CAP_TOUCH
+  if (showCardBackArrow) {
+    const int headerH = std::max(TouchHeaderBackButton::ICON_SIZE, separatorY - safe.y);
+    const int iconX = safe.x + padX;
+    const int iconY = safe.y + std::max(0, (headerH - TouchHeaderBackButton::ICON_SIZE) / 2);
+    auto uiTarget = makeUiTarget(renderer);
+    uiTarget.bitmap(freeink::ui::Rect{static_cast<int16_t>(iconX), static_cast<int16_t>(iconY),
+                                      TouchHeaderBackButton::ICON_SIZE, TouchHeaderBackButton::ICON_SIZE},
+                    freeink::ui::bitmapFromIcon(icon_back_32), freeink::ui::BitmapMode::Center);
+    touchHeaderBackRect = Rect{safe.x, safe.y, padX + cardBackLaneW + 16, std::max(44, separatorY - safe.y + 8)};
+  } else {
+    touchHeaderBackRect = Rect{0, 0, 0, 0};
+  }
   // Top-right corner of the status bar acts as a direct flag toggle target.
   touchFlagRect = Rect{safe.x + safe.width - padX - 88, safe.y, 88 + padX, std::max(44, separatorY - safe.y + 8)};
   touchBackRect = Rect{0, 0, 0, 0};
@@ -2171,7 +2218,7 @@ void AnkiActivity::renderCard(const bool answer) {
 
   constexpr int kBtnGap = 8;
   const int rowX = safe.x + padX;
-  const int rowW = statusInnerW;
+  const int rowW = std::max(1, safe.width - 2 * padX);
   if (answer) {
     const StrId* labelLtr = ANKI_STORE.isLeftHanded() ? kLhLabelLtr : kRhLabelLtr;
     const int btnW = std::max(36, (rowW - 3 * kBtnGap) / 4);
@@ -2212,11 +2259,15 @@ void AnkiActivity::renderMessage(const bool error) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageWidth = renderer.getScreenWidth();
   const int pageHeight = renderer.getScreenHeight();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_ANKI),
-                 ankiFirmwareVersionLabel());
+  const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+  if (mappedInput.hasTouchHardware() && state != State::WORKING) {
+    TouchHeaderBackButton::draw(renderer, header, tr(STR_ANKI), false, 0, ankiFirmwareVersionLabel());
+  } else {
+    GUI.drawHeader(renderer, header, tr(STR_ANKI), ankiFirmwareVersionLabel());
+  }
 
   const int x = metrics.contentSidePadding;
-  const int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 3;
+  const int y = TouchHeaderBackButton::contentTop(renderer, mappedInput) + metrics.verticalSpacing * 3;
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID) + 4;
   const int maxLines = std::max(1, (pageHeight - y - metrics.buttonHintsHeight - metrics.verticalSpacing) / lineHeight);
   // scaleHalf 2 = 1.0× (UI messages stay unscaled)

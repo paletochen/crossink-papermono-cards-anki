@@ -21,7 +21,7 @@ int AnkiSyncClient::lastHttpCode = 0;
 
 namespace {
 constexpr int HTTP_BUFFER_SIZE = 2048;
-constexpr int HTTP_TIMEOUT_MS = 30000;
+constexpr int HTTP_TIMEOUT_MS = 45000;
 constexpr int MAX_PULL_BYTES = 2 * 1024 * 1024;
 constexpr size_t MAX_RESPONSE_BYTES = 8192;
 
@@ -166,7 +166,8 @@ AnkiSyncClient::Error pullWolfSsl(const std::string& url, std::string& detail) {
   }
   if (!http.responseComplete() || total == 0) {
     Storage.remove(AnkiStore::PULL_TEMP_PATH);
-    detail = "Incomplete stream";
+    detail = total == 0 ? "Empty response (HTTP 200)" : ("Incomplete stream (" + std::to_string(total) + " B)");
+    LOG_ERR("ANKI", "pullWolfSsl incomplete: %s (%s)", url.c_str(), detail.c_str());
     return AnkiSyncClient::Error::NETWORK_ERROR;
   }
 
@@ -302,7 +303,13 @@ AnkiSyncClient::Error AnkiSyncClient::pull(std::string& detail) {
 
 #if defined(FREEINK_NET_WOLFSSL)
   if (url.rfind("https://", 0) == 0) {
-    return pullWolfSsl(url, detail);
+    const Error wolfErr = pullWolfSsl(url, detail);
+    if (wolfErr != Error::NETWORK_ERROR || lastHttpCode > 0) {
+      return wolfErr;
+    }
+    LOG_INF("ANKI", "wolfSSL pull failed (%s); falling back to esp_http_client", detail.c_str());
+    detail.clear();
+    lastHttpCode = 0;
   }
 #endif
 
@@ -422,12 +429,21 @@ AnkiSyncClient::Error AnkiSyncClient::push(std::string& detail) {
     std::string payload;
     payload.resize(contentLength);
     const int readBytes = body.read(reinterpret_cast<uint8_t*>(&payload[0]), contentLength);
-    body.close();
-    Storage.remove(AnkiStore::PUSH_TEMP_PATH);
     if (readBytes != static_cast<int>(contentLength)) {
+      body.close();
+      Storage.remove(AnkiStore::PUSH_TEMP_PATH);
       return Error::STORAGE_ERROR;
     }
-    return pushWolfSsl(url, payload, detail);
+    const Error wolfErr = pushWolfSsl(url, payload, detail);
+    if (wolfErr != Error::NETWORK_ERROR || lastHttpCode > 0) {
+      body.close();
+      Storage.remove(AnkiStore::PUSH_TEMP_PATH);
+      return wolfErr;
+    }
+    LOG_INF("ANKI", "wolfSSL push failed (%s); falling back to esp_http_client", detail.c_str());
+    detail.clear();
+    lastHttpCode = 0;
+    body.seek(0);
   }
 #endif
 
