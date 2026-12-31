@@ -4094,8 +4094,22 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  // Enter reader menu activity.
-  if (!endOfBookMenuOpen && (confirmReleased || ReaderUtils::isTouchMenuGesture(mappedInput))) {
+  // Enter reader menu activity (on Paper Mono, holding the 2nd side button
+  // synthesizes BTN_CONFIRM; route its release directly to the configured
+  // long-press menu action such as Quick Actions, since touch gestures open
+  // the full reader menu).
+  if (!endOfBookMenuOpen && confirmReleased) {
+#if FREEINK_DEVICE_PAPERMONO
+    if (SETTINGS.longPressMenuAction != CrossPointSettings::LONG_MENU_OFF) {
+      const auto action = static_cast<CrossPointSettings::LONG_PRESS_MENU_ACTION>(SETTINGS.longPressMenuAction);
+      if (action == CrossPointSettings::LONG_MENU_LIBRARY || ReaderUtils::isNavigationLongPressAction(action))
+        mappedInput.suppressNextConfirmRelease();
+      executeReaderQuickAction(action);
+      return;
+    }
+#endif
+    openReaderMenu();
+  } else if (!endOfBookMenuOpen && ReaderUtils::isTouchMenuGesture(mappedInput)) {
     openReaderMenu();
   }
 

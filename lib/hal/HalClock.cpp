@@ -208,6 +208,22 @@ uint32_t HalClock::getSecondsToNextInterval(uint32_t intervalMinutes) const {
   return intervalMinutes * 60;
 }
 
+bool HalClock::armWakeTimer(const uint32_t seconds) const {
+  if (!_available) return false;
+  return _sdkRtc.armWakeTimer(seconds);
+}
+
+bool HalClock::cancelWakeTimer() const {
+  if (!_available) return false;
+  return _sdkRtc.cancelWakeTimer();
+}
+
+bool HalClock::readWakeTimer(bool& fired) const {
+  fired = false;
+  if (!_available) return false;
+  return _sdkRtc.readWakeTimer(fired);
+}
+
 bool HalClock::formatDate(char* buf, size_t bufSize, uint8_t utcOffsetQuarterHoursBiased, const DateFormat dateFormat,
                           const char numericSeparator) const {
   if (bufSize < 13u) return false;

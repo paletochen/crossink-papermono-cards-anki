@@ -12,22 +12,22 @@ function upstreamSignal() {
 
 // Rendering is synchronous, so these dimensions can be switched safely for
 // one card and restored by the next render without request interleaving.
-let WIDTH = 528;
-let HEIGHT = 792;
+let WIDTH = 480;
+let HEIGHT = 800;
 let PIXEL_ROW_BYTES = Math.ceil(WIDTH / 8);
 
 function setCanvasDimensions(device, orientation) {
   const landscape = orientation === "landscape";
-  const portraitWidth = device === "x4" ? 480 : 528;
-  const portraitHeight = device === "x4" ? 800 : 792;
+  const portraitWidth = device === "x3" ? 528 : 480;
+  const portraitHeight = device === "x3" ? 792 : 800;
   WIDTH = landscape ? portraitHeight : portraitWidth;
   HEIGHT = landscape ? portraitWidth : portraitHeight;
   PIXEL_ROW_BYTES = Math.ceil(WIDTH / 8);
 }
 
 function resolveDevice(url) {
-  const requested = (url.searchParams.get("device") || "x3").trim().toLowerCase();
-  if (requested === "x3" || requested === "x4") return requested;
+  const requested = (url.searchParams.get("device") || "papermono").trim().toLowerCase();
+  if (requested === "papermono" || requested === "x4" || requested === "x3") return requested;
   return null;
 }
 

@@ -43,6 +43,9 @@
 #if FREEINK_DEVICE_PICCO
 #include "util/SlideSwitchToggle.h"
 #endif
+#if FREEINK_DEVICE_PAPERMONO && !defined(SIMULATOR)
+#include <PaperMonoBoard.h>
+#endif
 #include "DeviceCapabilities.h"
 #include "util/UsbSleepWakeToken.h"
 
@@ -593,9 +596,19 @@ CrossPointSettings::SHORT_PWRBTN getPowerButtonAction() {
       return CrossPointSettings::SHORT_PWRBTN::IGNORE;
     }
 
-    return mappedInputManager.getHeldTime() < SETTINGS.getPowerButtonLongPressDuration()
-               ? static_cast<CrossPointSettings::SHORT_PWRBTN>(SETTINGS.shortPwrBtn)
-               : static_cast<CrossPointSettings::SHORT_PWRBTN>(SETTINGS.longPwrBtn);
+    const auto action = mappedInputManager.getHeldTime() < SETTINGS.getPowerButtonLongPressDuration()
+                            ? static_cast<CrossPointSettings::SHORT_PWRBTN>(SETTINGS.shortPwrBtn)
+                            : static_cast<CrossPointSettings::SHORT_PWRBTN>(SETTINGS.longPwrBtn);
+#if FREEINK_DEVICE_PAPERMONO
+    // Paper Mono's PM1 power button reports a single click rather than a held GPIO.
+    // Even if shortPwrBtn was reset to IGNORE, retain click-to-sleep so the user
+    // always has a way to shut down the device.
+    if (action == CrossPointSettings::SHORT_PWRBTN::IGNORE &&
+        mappedInputManager.getHeldTime() < SETTINGS.getPowerButtonLongPressDuration()) {
+      return CrossPointSettings::SHORT_PWRBTN::SLEEP;
+    }
+#endif
+    return action;
   }
 
   if (longPowerButtonHandled || !mappedInputManager.isPressed(MappedInputManager::Button::Power) ||
@@ -1691,7 +1704,10 @@ void setup() {
 
   const auto wakeupReason = usbSleepWake ? HalGPIO::WakeupReason::PowerButton : gpio.getWakeupReason();
 #ifndef SIMULATOR
-  const bool isTimerWake = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);
+  bool isTimerWake = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);
+#if FREEINK_DEVICE_PAPERMONO
+  bool paperMonoPowerButtonWake = false;
+#endif
   const bool shortPressWakes = readWakeShortPressFromNvs();
   const bool requiresWakeHold = !isTimerWake && !pending_firmware_boot::pending() &&
                                 wakeupReason == HalGPIO::WakeupReason::PowerButton && !usbSleepWake &&
@@ -1720,6 +1736,29 @@ void setup() {
 
   halTiltSensor.begin();
   halClock.begin();
+#if FREEINK_DEVICE_PAPERMONO && !defined(SIMULATOR)
+  {
+    // Inspect M5PM1 wake source + RX8130CE timer flag before disarming the
+    // wake route. An RX8130 timer alarm pulls PM1 GPIO0 low (WAKE_EXTERNAL),
+    // whereas a user click sets WAKE_PWR_BUTTON.
+    freeink::papermono::ensureBooted();
+    const auto pmWake = freeink::papermono::bootWakeState();
+    bool rtcWakeFired = false;
+    const bool rtcReadOk = halClock.readWakeTimer(rtcWakeFired);
+    const bool pmExternalWake = pmWake.valid && (pmWake.source & freeink::m5pm1::WAKE_EXTERNAL) != 0;
+    paperMonoPowerButtonWake = pmWake.valid && (pmWake.source & freeink::m5pm1::WAKE_PWR_BUTTON) != 0;
+    if (rtcWakeFired || (pmExternalWake && !paperMonoPowerButtonWake)) {
+      isTimerWake = true;
+    }
+    LOG_INF("BOOT", "PaperMono PM1 wake: valid=%d src=0x%02x en=0x%02x rtcRead=%d rtcFired=%d timerWake=%d",
+            pmWake.valid ? 1 : 0, pmWake.source, pmWake.enabledPins, rtcReadOk ? 1 : 0, rtcWakeFired ? 1 : 0,
+            isTimerWake ? 1 : 0);
+    // Always disarm the RX8130 timer and PM1 GPIO0 wake line on boot so /IRQ
+    // cannot stay asserted into normal use or the next shutdown.
+    halClock.cancelWakeTimer();
+    freeink::papermono::setRtcWake(false);
+  }
+#endif
   trustedtime::initWallClock();
 #ifndef SIMULATOR
   // Convert the RTC's UTC calendar without depending on the display timezone.
@@ -1767,10 +1806,11 @@ void setup() {
       break;
     case HalGPIO::WakeupReason::AfterUSBPower:
       if (pending_firmware_boot::pending()) break;  // First boot must not go back to sleep before verification.
-#if FREEINK_DEVICE_EEGO_A4
-      // Native-USB resets after flashing can report POWERON. Keep A4 awake
-      // so a flash or USB Drive exit cannot immediately send it back to sleep.
-      LOG_INF("BOOT", "AfterUSBPower route: continuing EEGO A4 boot");
+#if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PAPERMONO
+      // Native-USB resets after flashing can report POWERON, and Paper Mono has
+      // no armable ESP GPIO wake (its power button sits behind the M5PM1 PMIC).
+      // Keep the board awake on USB power so flashing and serial stay reachable.
+      LOG_INF("BOOT", "AfterUSBPower route: continuing S3 native-USB boot");
       break;
 #endif
       // Some boards power up on cable insertion. Inspect the card before the
@@ -1975,10 +2015,21 @@ void setup() {
   // the mode requires a genuine physical power button press, a flash, or USB power arriving.
   // If waking from timer (or a glitch on GPIO9 while timer wake is pending), keep card cycling.
   const bool physicalPowerPressed = gpio.isPressed(HalGPIO::BTN_POWER);
+#if FREEINK_DEVICE_PAPERMONO && !defined(SIMULATOR)
+  // On Paper Mono, waking from M5PM1 shutdown is a cold boot where the single
+  // power click has already been released before setup() runs. Use the latched
+  // PMIC wake-source bit to distinguish a user power-button wake from an RX8130
+  // timer refresh wake.
+  const bool userEndedCardMode =
+      (!isTimerWake && (paperMonoPowerButtonWake || wakeupReason == HalGPIO::WakeupReason::PowerButton)) ||
+      wakeupReason == HalGPIO::WakeupReason::AfterFlash || wakeupReason == HalGPIO::WakeupReason::AfterUSBPower ||
+      rebootedFromPanic;
+#else
   const bool userEndedCardMode =
       (!isTimerWake && wakeupReason == HalGPIO::WakeupReason::PowerButton && physicalPowerPressed && wakeHoldVerified) ||
       wakeupReason == HalGPIO::WakeupReason::AfterFlash || wakeupReason == HalGPIO::WakeupReason::AfterUSBPower ||
       rebootedFromPanic;
+#endif
   if (APP_STATE.activeDashboardMode != CrossPointState::DASHBOARD_NONE) {
     if (isTimerWake || !userEndedCardMode) {
       LOG_INF("MAIN", "Timed wake: refreshing card %u", APP_STATE.activeDashboardMode);

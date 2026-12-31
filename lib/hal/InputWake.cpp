@@ -209,7 +209,9 @@ bool InputWake::begin() {
       return false;
     }
   }
-  if (board.touch.controller == BoardConfig::TouchController::Gt911 && !addWakePin(board.touch.irq)) {
+  if ((board.touch.controller == BoardConfig::TouchController::Gt911 ||
+       board.touch.controller == BoardConfig::TouchController::Ft5x06) &&
+      !addWakePin(board.touch.irq)) {
     removeWakePins();
     return false;
   }

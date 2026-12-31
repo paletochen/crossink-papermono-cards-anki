@@ -42,6 +42,22 @@ std::string LockScreensActivity::itemLabel(const int index) const {
 }
 
 void LockScreensActivity::loop() {
+#if CROSSINK_APP_CAP_TOUCH
+  int touchedIndex = -1;
+  if (mappedInput.wasItemTouchedDown(touchedIndex) && touchedIndex >= 0 && touchedIndex < ITEM_COUNT) {
+    if (selectorIndex != touchedIndex) {
+      selectorIndex = touchedIndex;
+      requestUpdate();
+    }
+    return;
+  }
+  if (mappedInput.wasItemTapped(touchedIndex) && touchedIndex >= 0 && touchedIndex < ITEM_COUNT) {
+    selectorIndex = touchedIndex;
+    activityManager.goToLockScreenCard(static_cast<uint8_t>(selectorIndex));
+    return;
+  }
+#endif
+
   buttonNavigator.onNext([this] {
     selectorIndex = ButtonNavigator::nextIndex(selectorIndex, ITEM_COUNT);
     requestUpdate();

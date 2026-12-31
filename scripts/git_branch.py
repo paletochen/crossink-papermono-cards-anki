@@ -148,7 +148,7 @@ def get_hardware_version(project_dir, pioenv):
         return get_release_candidate_version(project_dir)
 
     base_version = get_production_version(project_dir)
-    device_suffix = {'default': '', 'sticky': '-sticky', 'x4-pro': '-x4-pro', 'x4-classic': '-x4-classic', 'picco': '-picco', 'eego_a4': '-eego_a4'}[pioenv]
+    device_suffix = {'default': '', 'sticky': '-sticky', 'x4-pro': '-x4-pro', 'x4-classic': '-x4-classic', 'picco': '-picco', 'eego_a4': '-eego_a4', 'papermono': ''}[pioenv]
     return f'{base_version}{device_suffix}'
 
 
@@ -192,7 +192,7 @@ def inject_version(env):
         ('CROSSINK_GIT_DIRTY', f'\\"{get_git_dirty(project_dir)}\\"'),
     ]
 
-    if pioenv in {'default', 'sticky', 'x4-pro', 'x4-classic', 'picco', 'eego_a4'}:
+    if pioenv in {'default', 'sticky', 'x4-pro', 'x4-classic', 'picco', 'eego_a4', 'papermono'}:
         version_string = get_hardware_version(project_dir, pioenv)
         if os.environ.get('CROSSINK_RC_HASH'):
             print(f'CrossInk RC build version: {version_string}')
@@ -227,7 +227,7 @@ def inject_version(env):
         ])
         print(f'CrossInk test build version: {ci_version}{suffix}')
 
-    elif pioenv in {'x4-pro-debug', 'x4-classic-debug', 'picco-debug', 'eego_a4-debug'}:
+    elif pioenv in {'x4-pro-debug', 'x4-classic-debug', 'picco-debug', 'eego_a4-debug', 'papermono-debug'}:
         branch = get_git_branch(project_dir)
         short_hash = get_git_short_hash(project_dir)
         ci_version = get_crossink_version(project_dir)

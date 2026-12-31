@@ -291,6 +291,35 @@ void RemoteImageDashboardActivity::loop() {
     promptUrl();
     return;
   }
+#if CROSSINK_APP_CAP_TOUCH
+  int tapX = 0;
+  int tapY = 0;
+  if (mappedInput.wasScreenTapped(tapX, tapY)) {
+    const int screenW = renderer.getScreenWidth();
+    const int screenH = renderer.getScreenHeight();
+    if (state == State::Failed && tapY >= screenH - 120) {
+      if (tapX < screenW / 2) {
+        exitDashboardMode();
+        finish();
+      } else {
+        nextRefreshAt = 0;
+        promptUrl();
+      }
+      return;
+    }
+    // On a live card: tapping the upper-left corner exits; long-press or bottom-right changes URL.
+    if (tapX < screenW / 3 && tapY < screenH / 5) {
+      exitDashboardMode();
+      finish();
+      return;
+    }
+    if (tapX >= (screenW * 2) / 3 && tapY >= (screenH * 4) / 5) {
+      nextRefreshAt = 0;
+      promptUrl();
+      return;
+    }
+  }
+#endif
   // A card opened from the menu stays on screen and refreshes itself in place
   // at its configured interval, with the radio off in between. It is meant to
   // be left displayed, so it must not sleep or exit on its own.

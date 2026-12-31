@@ -587,8 +587,13 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t rightEdgeUp = TWO_FINGER_SWIPE_NOT_SET;
   uint8_t rightEdgeDown = TWO_FINGER_SWIPE_NOT_SET;
   // Short power button action behaviour
+#if FREEINK_DEVICE_PAPERMONO
+  // Paper Mono's PM1 power button reports a single click: sleep on/off.
+  uint8_t shortPwrBtn = SLEEP;
+#else
   uint8_t shortPwrBtn = IGNORE;
-  // Long power button action behaviour
+#endif
+  // Long power button action behaviour (on Paper Mono, holding both side buttons synthesizes long Power)
   uint8_t longPwrBtn = READING_STATS;
   // Power + Up shortcut action. Defaults to Footnotes shortcut.
   uint8_t powerChordAction = CHORD_FOOTNOTES;
@@ -736,6 +741,20 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Image rendering mode in EPUB reader
   uint8_t imageRendering = IMAGES_DISPLAY;
   uint8_t imageGrayscale = 1;
+#if FREEINK_DEVICE_PAPERMONO
+  // Paper Mono (DigitalTwoButton + capacitive touch):
+  //   Top button click       -> Up / Previous page
+  //   2nd button click       -> Down / Next page
+  //   Top button hold        -> Back (Main Menu in reader)
+  //   2nd button hold        -> Quick Actions popup in reader (Confirm in menus)
+  //   Power click            -> Sleep on/off
+  //   Both side buttons hold -> Reading Stats in reader (long Power)
+  uint8_t longPressMenuAction = LONG_MENU_QUICK_ACTIONS;
+  uint8_t longPressBackAction = LONG_MENU_OFF;
+  uint8_t quickActionSlots[5] = {TOGGLE_BOOKMARK, TOGGLE_FONT, READING_STATS, SCREENSHOT, CREATE_CLIPPING};
+  // Default trigger: Long-Press Menu / 2nd button hold (value 4 = QuickActions::Trigger::LongMenu)
+  uint8_t quickActionsTrigger = 4;
+#else
   // Long-press Confirm (menu button) quick action in reader (defaults to Look Up Word)
   uint8_t longPressMenuAction = LONG_MENU_LOOKUP_WORD;
   // Long-press Back quick action in reader (defaults to Quick Actions)
@@ -745,6 +764,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t quickActionSlots[5] = {TOGGLE_BOOKMARK, TOGGLE_FONT, TOGGLE_FOCUS_READING, SCREENSHOT, CREATE_CLIPPING};
   // Default trigger: Long-Press Back (value 3 = QuickActions::Trigger::LongBack)
   uint8_t quickActionsTrigger = 3;
+#endif
   // Tilt-based page turning on devices with a supported IMU (X3 and Sticky).
   uint8_t tiltPageTurn = TILT_OFF;
   uint8_t tiltPageTurnDirection = TILT_LEFT_RIGHT;

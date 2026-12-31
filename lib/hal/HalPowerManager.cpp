@@ -11,8 +11,15 @@
 
 #include "HalGPIO.h"
 
-#if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
+#if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_PAPERMONO
 #include <HalFrontlight.h>
+#endif
+
+#if FREEINK_DEVICE_PAPERMONO
+#include <HalClock.h>
+#include <PaperMonoBoard.h>
+
+#include "PaperMonoRadios.h"
 #endif
 
 #if FREEINK_DEVICE_PICCO
@@ -81,6 +88,11 @@ void HalPowerManager::begin() {
   } else {
     LOG_ERR("PWR", "Charger configuration failed");
   }
+#endif
+#if FREEINK_DEVICE_PAPERMONO
+  // Ensure PM1/IOE1 boot policy is applied and power off LoRa/NFC rails until
+  // explicit radio features are added to the firmware.
+  papermono_radios::powerOffUnusedRadios();
 #endif
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
@@ -164,6 +176,13 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio) const {
   // The light and touch share I2C. Turn the light off before touch releases it.
   Frontlight.setOn(false);
   if (!gpio.prepareForDeepSleep()) LOG_ERR("PWR", "Touch sleep preparation failed");
+#elif FREEINK_DEVICE_PAPERMONO
+  // Darken PM1 PWM frontlight, clear any leftover RTC wake route, and ensure
+  // LoRa/NFC rails stay powered down before PMIC shutdown.
+  Frontlight.setOn(false);
+  halClock.cancelWakeTimer();
+  freeink::papermono::setRtcWake(false);
+  papermono_radios::powerOffUnusedRadios();
 #endif
   // Once started, let the SDK exit configuration mode and seal the gauge.
   // Sleep runs on the main task after rendering has stopped. The SDK bounds
@@ -215,6 +234,15 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio) const {
   // deep-sleep command while its rail is still up (enterDeepSleep() in main.cpp
   // guarantees that ordering).
   freeink::PowerManager::powerDownRailsForSleep();
+
+#if FREEINK_DEVICE_PAPERMONO
+  // Paper Mono's power button sits behind the M5PM1 PMIC rather than an ESP
+  // GPIO, so normal GPIO deep sleep has no wake source. Ask the PMIC to cut
+  // power cleanly; clicking the power button cold-boots the reader.
+  if (freeink::m5pm1::requestShutdown()) {
+    delay(1000);
+  }
+#endif
 
   // The SDK convenience helper currently isolates every GPIO after arming the
   // wake source. On the ESP32-C3 that overwrites the power pin's sleep input
@@ -428,6 +456,29 @@ void HalPowerManager::startTimedDeepSleep(HalGPIO& gpio, const uint64_t seconds)
 
   // Cut gated peripheral rails (touch/SD/EPD) and hold enables off through deep sleep.
   freeink::PowerManager::powerDownRailsForSleep();
+
+#if FREEINK_DEVICE_PAPERMONO
+  // Paper Mono timed sleep: darken frontlight, keep LoRa/NFC rails off, arm the
+  // external RX8130CE RTC wake timer + M5PM1 GPIO0 wake input, and request a
+  // full PMIC shutdown so the board draws microamps between card updates.
+  Frontlight.setOn(false);
+  papermono_radios::powerOffUnusedRadios();
+  const uint32_t wakeSec =
+      seconds == 0 ? 60u : (seconds > 65535ULL * 60ULL ? 65535u * 60u : static_cast<uint32_t>(seconds));
+  const bool rtcArmed = halClock.armWakeTimer(wakeSec);
+  const bool pmicArmed = rtcArmed && freeink::papermono::setRtcWake(true);
+  if (pmicArmed) {
+    LOG_INF("PWR", "PaperMono RX8130+PM1 timed shutdown armed for %u s", static_cast<unsigned>(wakeSec));
+    if (freeink::m5pm1::requestShutdown()) {
+      delay(1000);
+    }
+  } else {
+    LOG_ERR("PWR", "PaperMono RX8130 timed wake arm failed (rtc=%d pmic=%d); falling back to ESP timer sleep",
+            rtcArmed ? 1 : 0, pmicArmed ? 1 : 0);
+    halClock.cancelWakeTimer();
+    freeink::papermono::setRtcWake(false);
+  }
+#endif
 
   // Hold every configured power latch HIGH through deep sleep.
   // On Xteink ESP32-C3 boards (X3 and X4), GPIO13 gates the battery MOSFET rail.

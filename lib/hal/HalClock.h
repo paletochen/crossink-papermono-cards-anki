@@ -61,6 +61,11 @@ class HalClock {
   // :00, :05, :10 for 5m). Falls back to intervalMinutes * 60 if RTC is not available.
   uint32_t getSecondsToNextInterval(uint32_t intervalMinutes) const;
 
+  // External hardware RTC wake timer wrappers (used by PaperMono RX8130CE + M5PM1 timed sleep).
+  bool armWakeTimer(uint32_t seconds) const;
+  bool cancelWakeTimer() const;
+  bool readWakeTimer(bool& fired) const;
+
   // Format date into a caller-provided buffer using the requested display format.
   // utcOffsetQuarterHoursBiased matches formatTime so the date rolls over at local midnight.
   // Returns false if RTC is not available or the RTC date is invalid.

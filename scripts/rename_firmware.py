@@ -142,12 +142,12 @@ def rename_firmware(source, target, env):
     default_dst = os.path.join(build_dir, f'firmware-{device_type}.bin')
     _copy_artifact(src, default_dst)
 
-    # Relatable firmware name for crossink-cards
+    # Relatable firmware name for crossink-papermono-cards
     try:
         base_version = env.GetProjectConfig().get('crossink', 'version').strip()
     except Exception:
         base_version = '2.1.0'
-    crossink_cards_dst = os.path.join(build_dir, 'crossink-cards_firmware.bin')
+    crossink_cards_dst = os.path.join(build_dir, 'crossink-papermono-cards_firmware.bin')
     _copy_artifact(src, crossink_cards_dst)
 
     if _is_rc_artifact_build(env):
@@ -158,14 +158,14 @@ def rename_firmware(source, target, env):
     if release_version:
         release_dst = os.path.join(build_dir, f'firmware-{device_type}-{release_version}.bin')
         _copy_artifact(src, release_dst)
-        crossink_cards_rel_dst = os.path.join(build_dir, f'crossink-cards_{release_version}_firmware.bin')
+        crossink_cards_rel_dst = os.path.join(build_dir, f'crossink-papermono-cards_{release_version}_firmware.bin')
         _copy_artifact(src, crossink_cards_rel_dst)
         # Remove any stale bare base-version binary so manual flashing picks the timestamped file.
-        bare_ver_dst = os.path.join(build_dir, f'crossink-cards_v{base_version}_firmware.bin')
+        bare_ver_dst = os.path.join(build_dir, f'crossink-papermono-cards_v{base_version}_firmware.bin')
         if bare_ver_dst != crossink_cards_rel_dst and os.path.exists(bare_ver_dst):
             os.remove(bare_ver_dst)
     else:
-        crossink_cards_ver_dst = os.path.join(build_dir, f'crossink-cards_v{base_version}_firmware.bin')
+        crossink_cards_ver_dst = os.path.join(build_dir, f'crossink-papermono-cards_v{base_version}_firmware.bin')
         _copy_artifact(src, crossink_cards_ver_dst)
 
 
